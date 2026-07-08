@@ -1,0 +1,320 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum VerifiedStatus {
+  UNVERIFIED
+  PENDING
+  VERIFIED
+  REJECTED
+}
+
+enum UserRole {
+  USER
+  ADMIN
+  BANNED
+}
+
+enum Gender {
+  MALE
+  FEMALE
+  NON_BINARY
+  OTHER
+}
+
+enum GenderPreference {
+  MALE
+  FEMALE
+  NON_BINARY
+  OTHER
+  EVERYONE
+}
+
+enum SwipeDirection {
+  LIKE
+  PASS
+}
+
+enum MatchStatus {
+  ACTIVE
+  UNMATCHED
+}
+
+enum MessageType {
+  TEXT
+  VOICE
+  VIDEO
+}
+
+enum IcebreakerStatus {
+  PENDING
+  ANSWERED
+  SKIPPED
+}
+
+enum ReportStatus {
+  PENDING
+  REVIEWED
+  ACTIONED
+}
+
+enum SubscriptionStatus {
+  FREE
+  PREMIUM
+  CANCELLED
+}
+
+model User {
+  id                 String              @id @default(cuid())
+  whatsappNumber     String              @unique
+  email              String?             @unique
+  passwordHash       String?
+  dob                DateTime
+  gender             Gender
+  genderPreference   GenderPreference
+  genderPreferences  GenderPreference[]
+  verifiedStatus     VerifiedStatus      @default(UNVERIFIED)
+  rejectionReason    String?
+  role               UserRole            @default(USER)
+  suspendedUntil     DateTime?
+  stripeCustomerId       String?             @unique
+  subscriptionStatus     SubscriptionStatus  @default(FREE)
+  subscriptionExpiresAt  DateTime?
+  // Set when the user first converts to premium (per-day conversion analytics)
+  subscriptionStartedAt  DateTime?
+  weeklyDigestEnabled    Boolean             @default(true)
+  referralCode           String?             @unique
+  referredById           String?
+  referralBonusDaysRemaining Int             @default(0)
+  lastActiveAt           DateTime            @default(now())
+  createdAt          DateTime            @default(now())
+
+  profile          Profile?
+  interests        UserInterest[]
+  swipesGiven      Swipe[]        @relation("SwipesGiven")
+  swipesReceived   Swipe[]        @relation("SwipesReceived")
+  matchesAsA       Match[]        @relation("MatchUserA")
+  matchesAsB       Match[]        @relation("MatchUserB")
+  messagesSent            Message[]
+  compatibilityAnswers    CompatibilityAnswer[]
+  reportsFiled            Report[]       @relation("ReportsFiled")
+  reportsReceived  Report[]       @relation("ReportsReceived")
+  pushSubscriptions       PushSubscription[]
+  referredBy       User?          @relation("Referrals", fields: [referredById], references: [id], onDelete: SetNull)
+  referrals        User[]         @relation("Referrals")
+  milestoneClaims  ReferralMilestoneClaim[]
+
+  @@index([verifiedStatus])
+  @@index([role])
+  @@index([referredById])
+}
+
+model Profile {
+  id                    String   @id @default(cuid())
+  userId                String   @unique
+  name                  String?
+  bio                   String?
+  city                  String?
+  latitude              Float?
+  longitude             Float?
+  searchRadiusKm        Int      @default(50)
+  photos                String[]
+  videoVerificationUrl  String?
+  onboardingStep        Int      @default(0)
+  whatsappOptIn         Boolean  @default(false)
+  boostedUntil          DateTime?
+  lastBoostAt           DateTime?
+  createdAt             DateTime @default(now())
+  updatedAt             DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model Interest {
+  id       String         @id @default(cuid())
+  name     String         @unique
+  category String
+  users    UserInterest[]
+
+  @@index([category])
+}
+
+model UserInterest {
+  userId     String
+  interestId String
+  rank       Int?
+
+  user     User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  interest Interest @relation(fields: [interestId], references: [id], onDelete: Cascade)
+
+  @@id([userId, interestId])
+  @@index([userId])
+  @@index([interestId])
+}
+
+model Swipe {
+  id        String         @id @default(cuid())
+  swiperId  String
+  swipedId  String
+  direction SwipeDirection
+  createdAt DateTime       @default(now())
+
+  swiper User @relation("SwipesGiven", fields: [swiperId], references: [id], onDelete: Cascade)
+  swiped User @relation("SwipesReceived", fields: [swipedId], references: [id], onDelete: Cascade)
+
+  @@unique([swiperId, swipedId])
+  @@index([swiperId])
+  @@index([swipedId])
+}
+
+model Match {
+  id        String      @id @default(cuid())
+  userAId   String
+  userBId   String
+  matchedAt DateTime    @default(now())
+  status    MatchStatus @default(ACTIVE)
+
+  userA                 User                  @relation("MatchUserA", fields: [userAId], references: [id], onDelete: Cascade)
+  userB                 User                  @relation("MatchUserB", fields: [userBId], references: [id], onDelete: Cascade)
+  messages              Message[]
+  icebreakers           Icebreaker[]
+  compatibilityAnswers  CompatibilityAnswer[]
+  whatsappHandoff       WhatsappHandoff?
+
+  @@unique([userAId, userBId])
+  @@index([status])
+  @@index([userAId])
+  @@index([userBId])
+}
+
+model Message {
+  id        String      @id @default(cuid())
+  matchId   String
+  senderId  String
+  content   String
+  type      MessageType @default(TEXT)
+  sentAt    DateTime    @default(now())
+  readAt    DateTime?
+
+  match  Match @relation(fields: [matchId], references: [id], onDelete: Cascade)
+  sender User  @relation(fields: [senderId], references: [id], onDelete: Cascade)
+
+  @@index([matchId])
+  @@index([senderId])
+}
+
+model Icebreaker {
+  id          String           @id @default(cuid())
+  matchId     String
+  prompt      String
+  status      IcebreakerStatus @default(PENDING)
+  // A/B testing: which template generated this prompt and what happened to it
+  variant     String?
+  templateId  String?
+  tappedAt    DateTime?
+  convertedAt DateTime?
+
+  match    Match               @relation(fields: [matchId], references: [id], onDelete: Cascade)
+  template IcebreakerTemplate? @relation(fields: [templateId], references: [id], onDelete: SetNull)
+
+  @@index([matchId])
+  @@index([templateId])
+}
+
+model IcebreakerTemplate {
+  id                String @id @default(cuid())
+  prompt            String
+  category          String
+  variant           String
+  impressions       Int    @default(0)
+  taps              Int    @default(0)
+  messagesTriggered Int    @default(0)
+
+  icebreakers Icebreaker[]
+
+  @@unique([category, variant])
+  @@index([category])
+}
+
+model ReferralMilestoneClaim {
+  id        String   @id @default(cuid())
+  userId    String
+  milestone Int
+  bonusDays Int
+  claimedAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, milestone])
+}
+
+model CompatibilityAnswer {
+  id         String @id @default(cuid())
+  matchId    String
+  userId     String
+  questionId String
+  answer     String
+
+  match Match @relation(fields: [matchId], references: [id], onDelete: Cascade)
+  user  User  @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([matchId, userId, questionId])
+  @@index([matchId])
+}
+
+model WhatsappOtp {
+  id          String   @id @default(cuid())
+  phoneNumber String
+  code        String
+  expiresAt   DateTime
+  used        Boolean  @default(false)
+  authToken   String?  @unique
+  createdAt   DateTime @default(now())
+
+  @@index([phoneNumber])
+  @@index([phoneNumber, code])
+}
+
+model WhatsappHandoff {
+  id             String    @id @default(cuid())
+  matchId        String    @unique
+  userAConsented Boolean   @default(false)
+  userBConsented Boolean   @default(false)
+  activatedAt    DateTime?
+
+  match Match @relation(fields: [matchId], references: [id], onDelete: Cascade)
+}
+
+model PushSubscription {
+  id        String   @id @default(cuid())
+  userId    String
+  endpoint  String   @unique
+  p256dh    String
+  auth      String
+  createdAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+model Report {
+  id         String       @id @default(cuid())
+  reporterId String
+  reportedId String
+  reason     String
+  detail     String?
+  status     ReportStatus @default(PENDING)
+  createdAt  DateTime     @default(now())
+
+  reporter User @relation("ReportsFiled", fields: [reporterId], references: [id], onDelete: Cascade)
+  reported User @relation("ReportsReceived", fields: [reportedId], references: [id], onDelete: Cascade)
+
+  @@index([status])
+  @@index([reportedId])
+}

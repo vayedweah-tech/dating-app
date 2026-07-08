@@ -1,0 +1,47 @@
+# Railway project: Kindred — four services under one project.
+#
+# Create the project with `railway init`, then add services:
+#   railway add --database postgres
+#   railway add --database redis
+#   railway add --service web
+#   railway add --service socketio
+#
+# DATABASE_URL and REDIS_URL are injected by Railway's Postgres/Redis
+# plugins via reference variables (${{Postgres.DATABASE_URL}} etc.).
+# Set the remaining env vars from .env.production.example on both the
+# web and socketio services.
+
+[build]
+builder = "NIXPACKS"
+
+# ── Service: web (Next.js) ─────────────────────────────────────────────
+[services.web]
+build = { buildCommand = "npm ci && npx prisma generate && npm run build" }
+start = { startCommand = "npx prisma migrate deploy && npm run start" }
+
+[services.web.deploy]
+healthcheckPath = "/api/health"
+healthcheckTimeout = 120
+restartPolicyType = "ALWAYS"
+
+# ── Service: socketio (always-on Node process) ─────────────────────────
+[services.socketio]
+build = { buildCommand = "npm ci && npx prisma generate" }
+start = { startCommand = "npx tsx socket-server/index.ts" }
+
+[services.socketio.deploy]
+healthcheckPath = "/health"
+healthcheckTimeout = 60
+restartPolicyType = "ALWAYS"
+
+# ── Service: postgres ──────────────────────────────────────────────────
+# Managed Railway Postgres plugin — no build/start config needed.
+# Reference in app services as DATABASE_URL=${{Postgres.DATABASE_URL}}
+[services.postgres]
+plugin = "postgresql"
+
+# ── Service: redis ─────────────────────────────────────────────────────
+# Managed Railway Redis plugin.
+# Reference in app services as REDIS_URL=${{Redis.REDIS_URL}}
+[services.redis]
+plugin = "redis"

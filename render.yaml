@@ -1,0 +1,21 @@
+# Kindred — free Socket.io server on Render (always-on-ish free tier).
+# Deploy: Render dashboard → New → Blueprint → connect this repo.
+# The Next.js app goes on Vercel (see docs/deploy-free.md).
+
+services:
+  - type: web
+    name: kindred-socket
+    runtime: node
+    plan: free
+    region: oregon
+    buildCommand: npm ci && npx prisma generate
+    startCommand: npx tsx socket-server/index.ts
+    healthCheckPath: /health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: PORT
+        value: "10000"
+      # Set the rest in the Render dashboard (Environment tab):
+      # DATABASE_URL, REDIS_URL, NEXTAUTH_SECRET, INTERNAL_EMIT_SECRET,
+      # WHATSAPP_*, CLOUDINARY_*, etc. — copy from .env.production.example
