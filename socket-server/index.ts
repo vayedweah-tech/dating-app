@@ -23,7 +23,8 @@ import { runWeeklyDigest } from "../lib/digest";
 import { decrementReferralBonusDays, runRetentionNudges } from "../lib/retention";
 
 const prisma = new PrismaClient();
-const PORT = parseInt(process.env.SOCKET_PORT ?? "3001", 10);
+// Render/Railway inject PORT; SOCKET_PORT is for local docker-style setups.
+const PORT = parseInt(process.env.PORT ?? process.env.SOCKET_PORT ?? "3001", 10);
 const CORS_ORIGIN = process.env.NEXTAUTH_URL ?? "http://localhost:3000";
 const AUTH_SECRET = process.env.NEXTAUTH_SECRET ?? "";
 // Shared secret for server-to-server emits from Next.js API routes

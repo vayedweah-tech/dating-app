@@ -8,14 +8,15 @@ services:
     runtime: node
     plan: free
     region: oregon
-    buildCommand: npm ci && npx prisma generate
+    # --include=dev: tsx + prisma live in devDependencies; production npm ci
+    # would skip them and the build/start would fail.
+    buildCommand: npm ci --include=dev && npx prisma generate
     startCommand: npx tsx socket-server/index.ts
     healthCheckPath: /health
     envVars:
       - key: NODE_ENV
         value: production
-      - key: PORT
-        value: "10000"
+      # Render injects PORT automatically on free web services.
       # Set the rest in the Render dashboard (Environment tab):
       # DATABASE_URL, REDIS_URL, NEXTAUTH_SECRET, INTERNAL_EMIT_SECRET,
       # WHATSAPP_*, CLOUDINARY_*, etc. — copy from .env.production.example
